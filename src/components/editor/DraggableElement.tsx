@@ -2,22 +2,28 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useEditorStore } from "../../app/store/useEditorStore";
 import { CanvasElement } from "../../app/types/editor";
-import { Trash2, Move, Unlock, Image as ImageIcon, Video } from "lucide-react";
+// ✅ Added Chevron icons for the reorder functionality
+import { Trash2, Move, Unlock, Image as ImageIcon, ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function DraggableElement({ element }: { element: CanvasElement }) {
   const { 
     elements, updateElementPosition, selectElement, selectedElementId, 
-    currentViewport, viewportSettings, removeElement, isPreviewMode, breakElementFree, updateDimensions, updateContent 
+    currentViewport, viewportSettings, removeElement, isPreviewMode, 
+    breakElementFree, updateDimensions, updateContent, updateCanvasHeight,
+    reorderElement // ✅ Access the new action from the store
   } = useEditorStore();
 
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollInterval = useRef<NodeJS.Timeout | null>(null);
 
-  // ✅ FIX: Move hooks ABOVE any return statements
+  // ✅ Hooks remain at the top to ensure consistent order
   const isSelected = selectedElementId === element.id;
-  const children = elements.filter(el => el.parentId === element.id);
+  const children =(element.childrenIds || [])
+    .map(childId => elements.find(el => el.id === childId))
+    .filter((el): el is CanvasElement => !!el);
   const parent = elements.find(el => el.id === element.parentId);
   const parentStyles = parent?.styles[currentViewport] || {};
   const isFlowMode = parentStyles.display === "flex" || parentStyles.display === "grid";
@@ -26,26 +32,65 @@ export default function DraggableElement({ element }: { element: CanvasElement }
   const isLocked = currentViewport !== "desktop" && !viewportSettings[currentViewport]?.isEdited;
   const shouldPinInside = !!element.parentId || element.y[currentViewport] < 50;
 
-  // ✅ NEW: Visibility check logic
   const isVisible = !element.isHidden?.[currentViewport];
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      if (isDragging && !isFlowMode) updateElementPosition(element.id, e.clientX - startPos.x, e.clientY - startPos.y);
+      // ✅ 1. AUTO-SCROLL LOGIC
+      const scrollParent = containerRef.current?.closest('.overflow-y-auto');
+      if ((isDragging || isResizing) && scrollParent) {
+        const rect = scrollParent.getBoundingClientRect();
+        const distanceFromBottom = rect.bottom - e.clientY;
+
+        if (distanceFromBottom < 100 && !scrollInterval.current) {
+          scrollInterval.current = setInterval(() => {
+            scrollParent.scrollTop += 12;
+            updateCanvasHeight(currentViewport, scrollParent.scrollTop + rect.height);
+          }, 16);
+        } else if (distanceFromBottom >= 100 && scrollInterval.current) {
+          clearInterval(scrollInterval.current);
+          scrollInterval.current = null;
+        }
+      }
+
+      // ✅ 2. DRAG LOGIC (Includes growth)
+      if (isDragging && !isFlowMode) {
+        const newX = e.clientX - startPos.x;
+        const newY = e.clientY - startPos.y;
+        updateElementPosition(element.id, newX, newY);
+        updateCanvasHeight(currentViewport, newY + (parseInt(element.height[currentViewport]) || 100));
+      }
+
+      // ✅ 3. RESIZE LOGIC (Includes growth)
       if (isResizing && containerRef.current) {
         const rect = containerRef.current.getBoundingClientRect();
-        updateDimensions(element.id, (e.clientX - rect.left) + "px", (e.clientY - rect.top) + "px");
+        const newW = (e.clientX - rect.left) + "px";
+        const newH = (e.clientY - rect.top) + "px";
+        updateDimensions(element.id, newW, newH);
+        updateCanvasHeight(currentViewport, element.y[currentViewport] + parseInt(newH));
       }
     };
-    const handleMouseUp = () => { setIsDragging(false); setIsResizing(false); };
+
+    const handleMouseUp = () => { 
+      setIsDragging(false); 
+      setIsResizing(false); 
+      if (scrollInterval.current) {
+        clearInterval(scrollInterval.current);
+        scrollInterval.current = null;
+      }
+    };
+
     if (isDragging || isResizing) {
       window.addEventListener("mousemove", handleMouseMove);
       window.addEventListener("mouseup", handleMouseUp);
     }
-    return () => { window.removeEventListener("mousemove", handleMouseMove); window.removeEventListener("mouseup", handleMouseUp); };
-  }, [isDragging, isResizing, startPos, element, currentViewport, isFlowMode]);
+    return () => { 
+      window.removeEventListener("mousemove", handleMouseMove); 
+      window.removeEventListener("mouseup", handleMouseUp); 
+      if (scrollInterval.current) clearInterval(scrollInterval.current);
+    };
+  }, [isDragging, isResizing, startPos, element, currentViewport, isFlowMode, updateCanvasHeight, updateDimensions, updateElementPosition]);
 
-  // ✅ FIX: Only return null at the very end to keep hook order consistent
   if (!isVisible) return null;
 
   return (
@@ -75,7 +120,29 @@ export default function DraggableElement({ element }: { element: CanvasElement }
     >
       {!isPreviewMode && isSelected && !isLocked && (
         <div className={`absolute flex items-center bg-[#1a1a1a] border border-[#333] rounded shadow-2xl z-[9999] action-button ${shouldPinInside ? "top-1 left-1" : "-top-11"}`}>
-          <div className="bg-blue-600 p-2 text-white"><Move size={12} /></div>
+          {/* ✅ REORDER CONTROLS: Show arrows only if element is in a Flex/Grid section */}
+          {isFlowMode && (
+             <>
+               <button 
+                 onClick={(e) => { e.stopPropagation(); reorderElement(element.id, "up"); }} 
+                 className="p-2 text-blue-400 hover:bg-[#222]"
+                 title="Move Previous"
+               >
+                 <ChevronLeft size={14} />
+               </button>
+               <button 
+                 onClick={(e) => { e.stopPropagation(); reorderElement(element.id, "down"); }} 
+                 className="p-2 text-blue-400 border-r border-[#222] hover:bg-[#222]"
+                 title="Move Next"
+               >
+                 <ChevronRight size={14} />
+               </button>
+             </>
+          )}
+
+          {/* Existing Move icon (hidden in Flow Mode to focus on Reorder arrows) */}
+          {!isFlowMode && <div className="bg-blue-600 p-2 text-white"><Move size={12} /></div>}
+          
           {element.parentId && <button onClick={(e) => { e.stopPropagation(); breakElementFree(element.id); }} className="p-2 text-orange-400 border-l border-[#222]"><Unlock size={14} /></button>}
           <button onClick={(e) => { e.stopPropagation(); removeElement(element.id); }} className="p-2 text-red-500 hover:bg-[#222] border-l border-[#222]"><Trash2 size={14} /></button>
         </div>

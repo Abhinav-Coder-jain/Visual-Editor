@@ -3,8 +3,9 @@ import { useDrop } from "react-dnd";
 import { useEditorStore } from "../../app/store/useEditorStore";
 import { useRef } from "react";
 import DraggableElement from "./DraggableElement";
+
 export default function Canvas() {
-  const { elements, addElement, currentViewport, selectElement } = useEditorStore();
+  const { elements, addElement, currentViewport, selectElement, canvasHeight, updateCanvasHeight } = useEditorStore();
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const [{ isOver }, drop] = useDrop(() => ({
@@ -17,28 +18,26 @@ export default function Canvas() {
         const x = offset.x - canvasRect.left;
         const y = offset.y - canvasRect.top;
 
-        // --- SMART DROP LOGIC ---
-        // Find if we are dropping over a section (searching from top layer down)
         const sections = elements.filter(el => el.type.includes("section"));
         const targetSection = sections.find(s => {
           const sx = s.x[currentViewport];
           const sy = s.y[currentViewport];
-          // We assume sections are 100% width (1200px) and 400px height for now
           const sw = currentViewport === "desktop" ? 1200 : currentViewport === "tablet" ? 768 : 375;
           const sh = 400; 
-
           return x >= sx && x <= sx + sw && y >= sy && y <= sy + sh;
         });
 
+        // ✅ Update canvas height based on drop position
+        const dropHeight = item.type.includes("section") ? 400 : 100;
+
         if (targetSection) {
-          console.log(`📥 [Smart Drop]: Item ${item.type} attached to Section ${targetSection.id.slice(0,4)}`);
-          // Calculate relative position so it drops exactly where the mouse is
           const relX = x - targetSection.x[currentViewport];
           const relY = y - targetSection.y[currentViewport];
           addElement(item.type, relX, relY, targetSection.id);
+          updateCanvasHeight(currentViewport, targetSection.y[currentViewport] + relY + dropHeight);
         } else {
-          console.log(`📍 [Canvas Drop]: Item ${item.type} placed on Root Canvas`);
           addElement(item.type, x, y);
+          updateCanvasHeight(currentViewport, y + dropHeight);
         }
       }
     },
@@ -46,34 +45,22 @@ export default function Canvas() {
   }), [elements, currentViewport]);
 
   return (
-    <div className="flex-1 w-full flex justify-center p-10 bg-[#0c0c0c] overflow-auto custom-scrollbar">
+    <div className="flex-1 w-full flex justify-center p-10 bg-[#0c0c0c] overflow-y-auto custom-scrollbar h-[calc(100vh-56px)]">
       <div 
         ref={(node) => { drop(node); (canvasRef as any).current = node; }}
-       onClick={(e) => {
-      if (e.target === e.currentTarget) {
-        console.log("🌑 [Canvas]: Background clicked, clearing selection");
-        selectElement(null);
-      }
-    }}
-        className={`bg-white transition-all duration-300 shadow-2xl relative ${
-          isOver ? 'ring-4 ring-blue-500/20' : ''
-        }`}
+        onClick={(e) => { if (e.target === e.currentTarget) selectElement(null); }}
+        className={`bg-white transition-all duration-300 shadow-2xl relative ${isOver ? 'ring-4 ring-blue-500/20' : ''}`}
         style={{ 
           width: currentViewport === "desktop" ? "1200px" : currentViewport === "tablet" ? "768px" : "375px",
-          minHeight: "1200px",
+          // ✅ FIX: Use real dynamic height from store
+        height: `${useEditorStore.getState().canvasHeight[currentViewport]}px`,
           backgroundImage: 'radial-gradient(#e5e7eb 1px, transparent 1px)',
-          backgroundSize: '20px 20px'
+          backgroundSize: '20px 20px',
+          position: "relative"
         }}
       >
-        {/* ONLY RENDER ROOT ELEMENTS: Children will be rendered inside their parents */}
-        {elements
-          .filter((el) => !el.parentId)
-          .map((el) => (
-            <DraggableElement key={el.id} element={el} />
-          ))
-        }
+        {elements.filter((el) => !el.parentId).map((el) => <DraggableElement key={el.id} element={el} />)}
       </div>
     </div>
   );
 }
-

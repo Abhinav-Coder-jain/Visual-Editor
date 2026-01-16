@@ -22,6 +22,9 @@ interface EditorActions {
   // ✅ History Control Methods
   undo: () => void;
   redo: () => void;
+ 
+  updateCanvasHeight: (viewport: ViewportType, newHeight: number) => void;
+  reorderElement: (id: string, direction: "up" | "down") => void;
 }
 
 export const useEditorStore = create<EditorState & EditorActions>()(
@@ -33,7 +36,47 @@ export const useEditorStore = create<EditorState & EditorActions>()(
         currentViewport: "desktop",
         isPreviewMode: false,
         viewportSettings: { tablet: { isEdited: false }, mobile: { isEdited: false } },
+        canvasHeight: { desktop: 1200, tablet: 1200, mobile: 1200 }, // Default starting heights
+       reorderElement: (id, direction) => {
+  const { elements } = get();
+  const el = elements.find(e => e.id === id);
+  if (!el?.parentId) return;
 
+  const parent = elements.find(p => p.id === el.parentId);
+  if (!parent || !parent.childrenIds) return;
+
+  const newChildrenIds = [...parent.childrenIds];
+  const currentIndex = newChildrenIds.indexOf(id);
+  const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
+  // Prevent moving out of bounds
+  if (targetIndex < 0 || targetIndex >= newChildrenIds.length) return;
+
+  // Swap the IDs in the array
+  [newChildrenIds[currentIndex], newChildrenIds[targetIndex]] = 
+  [newChildrenIds[targetIndex], newChildrenIds[currentIndex]];
+
+  set((state) => ({
+    elements: state.elements.map(e => 
+      e.id === parent.id ? { ...e, childrenIds: newChildrenIds } : e
+    )
+  }));
+},
+     // Inside useEditorStore.ts
+updateCanvasHeight: (vp, h) => set((state) => {
+  const { viewportSettings } = state;
+  const newHeight = Math.max(state.canvasHeight[vp], h + 400);
+  
+  const updatedHeights = { ...state.canvasHeight, [vp]: newHeight };
+
+  // ✅ CASCADING HEIGHT: If on Desktop, update Locked Viewports
+  if (vp === "desktop") {
+    if (!viewportSettings.tablet.isEdited) updatedHeights.tablet = newHeight;
+    if (!viewportSettings.mobile.isEdited) updatedHeights.mobile = newHeight;
+  }
+
+  return { canvasHeight: updatedHeights };
+}),
         // ✅ History Accessors
         undo: () => (get() as any).temporal.getState().undo(),
         redo: () => (get() as any).temporal.getState().redo(),

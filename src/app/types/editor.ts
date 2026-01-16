@@ -31,4 +31,5 @@ export interface EditorState {
   selectedElementId: string | null;
   currentViewport: ViewportType;
   viewportSettings: Record<string, { isEdited: boolean }>;
+  canvasHeight: { desktop: number; tablet: number; mobile: number };
 }
