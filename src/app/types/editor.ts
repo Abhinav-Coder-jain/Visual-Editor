@@ -1,35 +1,39 @@
 export type ViewportType = "desktop" | "tablet" | "mobile";
 
-export interface ResponsiveValue<T> {
-  desktop: T;
-  tablet: T; 
-  mobile: T; 
+export interface ResponsiveValues {
+  // Elements use percentages for everything
+  width_pct: number;
+  height_pct: number;
+  x_pct: number;
+  y_pct: number;
+  
+  // Logic for Hybrid Engine (Phase 2)
+  mode: "ordered" | "free";
+  anchorRef: "section_origin" | "last_ordered_element";
 }
 
 export interface CanvasElement {
   id: string;
-  type: string;
-  x: ResponsiveValue<number>;
-  y: ResponsiveValue<number>;
-  width: ResponsiveValue<string>;
-  height: ResponsiveValue<string>;
-  zIndex: number;
-  styles: ResponsiveValue<Record<string, any>>;
-  parentId: string | null;
-  childrenIds: string[];
+  type: "heading" | "paragraph" | "image" | "button" | "section";
+  parentId: string | null; // Elements MUST have a parent section
   content?: string;
-  // ✅ NEW: Viewport-specific visibility flags
-  isHidden?: {
-    desktop: boolean;
-    tablet: boolean;
-    mobile: boolean;
-  };
+  responsive: Record<ViewportType, ResponsiveValues>;
+  styles: Record<ViewportType, any>;
+  zIndex: number; // For Semantic Z-Index logic (Phase 3)
+}
+
+export interface SectionProps {
+  id: string;
+  // Sections are 100% width, height is absolute
+  height_px: Record<ViewportType, number>;
+  displayMode: Record<ViewportType, "flex" | "free" | "grid">;
+  elements: string[]; // List of element IDs
 }
 
 export interface EditorState {
-  elements: CanvasElement[];
+  canvasWidth: Record<ViewportType, number>; // 1200, 768, 375
+  sections: SectionProps[];
+  elements: Record<string, CanvasElement>;
   selectedElementId: string | null;
   currentViewport: ViewportType;
-  viewportSettings: Record<string, { isEdited: boolean }>;
-  canvasHeight: { desktop: number; tablet: number; mobile: number };
 }
