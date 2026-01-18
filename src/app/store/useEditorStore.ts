@@ -55,7 +55,7 @@ export const useEditorStore = create<EditorState & EditorActions>()(
           const behavior = section.styles?.[currentViewport]?.flowOverflowBehavior || "scroll";
           const orderedZone = document.getElementById(el.parentId!)?.querySelector('.ordered-zone') as HTMLElement;
 
-          // ✅ Preserve Phase 3 Predictive Resize Gatekeeper
+          // ✅ Phase 3 Predictive Resize Gatekeeper preserved
           if (behavior === "scroll" && orderedZone && el.responsive[currentViewport].mode === "ordered") {
             const sectionHeight = section.height_px[currentViewport];
             const limit = sectionHeight * 0.9;
@@ -103,35 +103,14 @@ export const useEditorStore = create<EditorState & EditorActions>()(
           set((state) => ({
             sections: [...state.sections, {
               id,
-              // ✅ LINEAR ASPECT SCALING: Automatic proportional heights
-              height_px: { 
-                desktop: 600, 
-                tablet: 450, 
-                mobile: 800  
-              },
-              displayMode: {
-                desktop: "flex",
-                tablet: "flex",
-                mobile: "flex"
-              },
+              // ✅ LINEAR ASPECT SCALING: Default Proportional Viewport Heights
+              height_px: { desktop: 600, tablet: 450, mobile: 800 },
+              displayMode: { desktop: "flex", tablet: "flex", mobile: "flex" }, 
               styles: { 
-                // ✅ VIEWPORT DEFAULTS: Row/Wrap for Desktop, Column for Mobile
-                desktop: { 
-                  backgroundColor: "#ffffff", 
-                  flexDirection: "row", 
-                  flexWrap: "wrap",
-                  flowOverflowBehavior: "scroll" 
-                }, 
-                tablet: { 
-                  flexDirection: "row", 
-                  flexWrap: "wrap",
-                  flowOverflowBehavior: "scroll" 
-                }, 
-                mobile: { 
-                  flexDirection: "column", 
-                  flexWrap: "nowrap",
-                  flowOverflowBehavior: "visible" 
-                } 
+                // ✅ VIEWPORT DEFAULTS: Row/Wrap for big screens, Column for Mobile
+                desktop: { backgroundColor: "#ffffff", flexDirection: "row", flexWrap: "wrap", flowOverflowBehavior: "scroll" }, 
+                tablet: { flexDirection: "row", flexWrap: "wrap", flowOverflowBehavior: "scroll" }, 
+                mobile: { flexDirection: "column", flexWrap: "nowrap", flowOverflowBehavior: "visible" } 
               },
               elements: []
             }]
@@ -171,40 +150,25 @@ export const useEditorStore = create<EditorState & EditorActions>()(
 
           const id = uuidv4();
           
-          // ✅ STATE DEEP-NESTING: Full property copies for every viewport
+          // ✅ STATE DEEP-NESTING: Complete property inheritance for all viewports
           const newElement: CanvasElement = {
             id, type: type as any, parentId: sectionId, zIndex: 10,
-            content: "New " + type,
+            content: type.includes("button") ? "Click Here" : "New " + type,
             responsive: {
               desktop: { 
-                width_pct: 25, 
-                height_pct: 20, 
+                width_pct: 25, height_pct: 20, 
                 x_pct: calculatePercentage(x, canvasWidth.desktop), 
                 y_pct: calculatePercentage(y, sectionHeight),
                 mode: isFlow ? "ordered" : "free",
                 anchorRef: isFlow ? "flow_end" : "section_origin"
               },
-              tablet: { 
-                width_pct: 40, 
-                height_pct: 20, 
-                x_pct: 10, 
-                y_pct: 10, 
-                mode: "ordered", 
-                anchorRef: "flow_end" 
-              },
-              mobile: { 
-                width_pct: 90, 
-                height_pct: 15, 
-                x_pct: 5, 
-                y_pct: 5, 
-                mode: "ordered", 
-                anchorRef: "flow_end" 
-              },
+              tablet: { width_pct: 45, height_pct: 18, x_pct: 5, y_pct: 5, mode: "ordered", anchorRef: "flow_end" },
+              mobile: { width_pct: 90, height_pct: 12, x_pct: 5, y_pct: 2, mode: "ordered", anchorRef: "flow_end" },
             },
             styles: { 
-              desktop: { backgroundColor: type.includes("button") ? "#3b82f6" : "#f3f4f6", padding: "10px", borderRadius: "4px" },
-              tablet: { padding: "8px" }, 
-              mobile: { padding: "12px" } 
+              desktop: { backgroundColor: type.includes("button") ? "#3b82f6" : "#f3f4f6", padding: "10px", borderRadius: "4px", fontSize: "16px", color: "#000000" },
+              tablet: { padding: "8px", fontSize: "14px" }, 
+              mobile: { padding: "12px", fontSize: "16px" } 
             }
           };
 
@@ -251,6 +215,7 @@ export const useEditorStore = create<EditorState & EditorActions>()(
                   ...state.elements[id],
                   styles: {
                     ...state.elements[id].styles,
+                    // ✅ MERGE STRATEGY: Update only current viewport's nested styles
                     [currentViewport]: { ...state.elements[id].styles[currentViewport], ...newStyles }
                   }
                 }

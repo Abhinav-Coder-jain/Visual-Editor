@@ -25,17 +25,21 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
   const vpData = element.responsive?.[currentViewport];
   if (!vpData) return null;
 
-  // ✅ Section height is the primary anchor for liquid scaling
   const sectionHeight = section.height_px[currentViewport];
+  // ✅ Retrieve styles for the current viewport branch
   const elementStyles = element.styles?.[currentViewport] || {};
 
-  const getSemanticZIndex = (type: string, selected: boolean) => {
+  const getSemanticZIndex = (type: string, selected: boolean, manualZ?: number) => {
+    if (manualZ) return manualZ;
     if (selected) return 999;
     switch (type) {
-      case 'button':
+      case 'button-primary':
+      case 'button-secondary':
+      case 'anchor':
       case 'heading': return 30;
       case 'paragraph': return 20;
-      case 'image': return 10;
+      case 'image': 
+      case 'video': return 10;
       default: return 10;
     }
   };
@@ -66,12 +70,13 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
     };
   }, [isDragging, startPos, element.id, vpData.mode, updateElementPosition]);
 
-  // ✅ HYBRID HEIGHT CALCULATION
-  // Ordered: Fixed pixels relative to Section to force container expansion.
-  // Free: Percentage relative to the Flex-1 zone so elements scale with the zone.
   const calculatedHeight = vpData.mode === "ordered" 
     ? `${(vpData.height_pct * sectionHeight) / 100}px`
     : `${vpData.height_pct}%`;
+
+  // Helper to check if content is still default
+  const isDefaultContent = element.content === `New ${element.type}` || element.content === "Click Here";
+  const hasBgImage = elementStyles.backgroundType === 'image' && elementStyles.backgroundImage && elementStyles.backgroundImage !== 'none';
 
   return (
     <div
@@ -79,7 +84,6 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
       id={elementId} 
       onClick={(e) => { e.stopPropagation(); selectElement(element.id); }}
       onMouseDown={(e) => {
-        // Prevent drag initiation if clicking UI buttons or resize handles
         if (isPreviewMode || (e.target as HTMLElement).closest('.action-button') || (e.target as HTMLElement).closest('.resize-handle')) return;
         if (vpData.mode === "free") {
           setIsDragging(true);
@@ -96,59 +100,67 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
         top: vpData.mode === "ordered" ? "auto" : `${vpData.y_pct}%`,
         width: `${vpData.width_pct}%`, 
         height: calculatedHeight,
-        zIndex: getSemanticZIndex(element.type, isSelected), 
+        zIndex: getSemanticZIndex(element.type, isSelected, elementStyles.zIndex), 
         cursor: isPreviewMode ? "default" : vpData.mode === "free" ? "grab" : "pointer",
+        
+        // ✅ Apply Background System
+        backgroundColor: elementStyles.backgroundType === 'image' ? 'transparent' : (elementStyles.backgroundColor || 'transparent'),
+        backgroundImage: hasBgImage ? elementStyles.backgroundImage : 'none',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+
+        // ✅ Apply Typography & Layout Styles
+        color: elementStyles.color || 'inherit',
+        fontSize: elementStyles.fontSize || 'inherit',
+        textAlign: elementStyles.textAlign || 'left' as any,
+        borderRadius: elementStyles.borderRadius || '0px',
         ...elementStyles
       }}
       className={`group transition-all ${isSelected ? "ring-2 ring-blue-500 shadow-xl" : ""}`}
     >
-      {/* ELEMENT TOOLBAR: Floating UI */}
+      {/* ELEMENT TOOLBAR */}
       {!isPreviewMode && isSelected && (
         <div className="absolute -top-10 left-0 flex items-center bg-[#1a1a1a] rounded border border-[#333] shadow-xl action-button z-[1001]">
           {vpData.mode === "ordered" && (
             <div className="flex border-r border-[#333]">
-              <button 
-                onClick={(e) => { e.stopPropagation(); reorderElement(element.id, 'up'); }} 
-                className="p-2 text-blue-400 hover:bg-white/5 transition-colors"
-                title="Move Left/Up in Flow"
-              >
-                <ChevronLeft size={14}/>
-              </button>
-              <button 
-                onClick={(e) => { e.stopPropagation(); reorderElement(element.id, 'down'); }} 
-                className="p-2 text-blue-400 hover:bg-white/5 transition-colors"
-                title="Move Right/Down in Flow"
-              >
-                <ChevronRight size={14}/>
-              </button>
+              <button onClick={(e) => { e.stopPropagation(); reorderElement(element.id, 'up'); }} className="p-2 text-blue-400 hover:bg-white/5 transition-colors"><ChevronLeft size={14}/></button>
+              <button onClick={(e) => { e.stopPropagation(); reorderElement(element.id, 'down'); }} className="p-2 text-blue-400 hover:bg-white/5 transition-colors"><ChevronRight size={14}/></button>
             </div>
           )}
-          <button 
-            onClick={(e) => { e.stopPropagation(); toggleLayoutMode(element.id); }} 
-            className="p-2 border-r border-[#333] hover:bg-white/5 transition-colors"
-            title={vpData.mode === "free" ? "Lock to Flow" : "Unlock to Free Move"}
-          >
+          <button onClick={(e) => { e.stopPropagation(); toggleLayoutMode(element.id); }} className="p-2 border-r border-[#333] hover:bg-white/5 transition-colors">
             {vpData.mode === "free" ? <Unlock size={14} className="text-orange-400"/> : <Lock size={14} className="text-gray-400"/>}
           </button>
-          <button 
-            onClick={(e) => { e.stopPropagation(); removeElement(element.id); }} 
-            className="p-2 text-red-500 hover:bg-red-500/10 transition-colors"
-            title="Delete Element"
-          >
-            <Trash2 size={14} />
-          </button>
+          <button onClick={(e) => { e.stopPropagation(); removeElement(element.id); }} className="p-2 text-red-500 hover:bg-red-500/10 transition-colors"><Trash2 size={14} /></button>
         </div>
       )}
 
-      {/* RESIZE HANDLE: Active on selection */}
       {!isPreviewMode && isSelected && (
         <ResizeHandle elementId={elementId} mode={vpData.mode} />
       )}
       
-      {/* PLACEHOLDER CONTENT */}
-      <div className="w-full h-full p-4 flex flex-col items-center justify-center min-w-[80px] min-h-[40px] pointer-events-none bg-gray-100/50">
-         <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{element.type}</span>
-         <span className="text-[8px] text-gray-400 italic mt-1">{vpData.mode}</span>
+      {/* ✅ ELEMENT CONTENT: Scrollable and conditionally labeled */}
+      <div 
+        className="w-full h-full overflow-auto custom-scrollbar flex flex-col items-center justify-center min-w-[80px] min-h-[40px] pointer-events-none"
+        style={{ padding: elementStyles.padding || (hasBgImage || element.type === 'video' ? '0px' : '16px') }}
+      >
+         {element.type === 'video' && elementStyles.videoSrc ? (
+           <video src={elementStyles.videoSrc} className="w-full h-full object-cover rounded-[inherit]" autoPlay muted loop />
+         ) : hasBgImage ? (
+           // If background image exists, show nothing internal so label disappears
+           null
+         ) : (
+           <>
+             {/* Only show label if content is default */}
+             {isDefaultContent && (
+                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest opacity-50 mb-1">
+                  {element.type}
+                </span>
+             )}
+             <div className="w-full text-center break-words" style={{ whiteSpace: 'pre-wrap' }}>
+                {element.content}
+             </div>
+           </>
+         )}
       </div>
     </div>
   );

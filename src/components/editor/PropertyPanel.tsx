@@ -265,7 +265,8 @@
 import { useEditorStore } from "../../app/store/useEditorStore";
 import { 
   Maximize, Palette, Layout, Grid as GridIcon, 
-  AlignLeft, MousePointer2, Layers 
+  AlignLeft, MousePointer2, Layers, Monitor, 
+  Tablet, Smartphone, Type, Upload, Video, Link as LinkIcon 
 } from "lucide-react";
 
 export default function PropertyPanel() {
@@ -277,32 +278,55 @@ export default function PropertyPanel() {
   const selectedElement = selectedElementId ? elements[selectedElementId] : null;
   const selectedSection = !selectedElement ? sections.find(s => s.id === selectedElementId) : null;
 
-  if (!selectedElement && !selectedSection) return null;
+  if (!selectedElement && !selectedSection) return (
+    <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed border-[#333] rounded-xl p-4 text-center">
+      <p className="text-gray-500 text-xs italic">Select an element or section to edit</p>
+    </div>
+  );
 
   const currentStyles = selectedSection 
     ? (selectedSection.styles?.[currentViewport] || {}) 
     : (selectedElement?.styles?.[currentViewport] || {});
 
+  const isText = selectedElement && ["heading", "paragraph", "button-primary", "button-secondary", "anchor"].includes(selectedElement.type);
+  const isLink = selectedElement?.type === "anchor";
+
   const handleStyleChange = (prop: string, value: string) => {
     updateStyles(selectedElementId!, { [prop]: value });
   };
 
+  const handleMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        updateStyles(selectedElementId!, { 
+          backgroundImage: `url(${reader.result})`,
+          backgroundType: "image"
+        });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   return (
     <div className="space-y-6 p-4 text-gray-300 overflow-y-auto h-full pb-20 custom-scrollbar">
-      <div className="flex items-center gap-2 bg-[#1a1a1a] p-3 rounded border border-[#333]">
-        <Layout size={14} className="text-purple-400"/>
-        <span className="text-[10px] font-bold uppercase tracking-wider">
-          {selectedElement ? `Editing: ${selectedElement.type}` : "Editing: Section"}
+      {/* 1. VIEWPORT INDICATOR */}
+      <div className="flex items-center gap-2 bg-purple-900/20 p-3 rounded border border-purple-500/30">
+        {currentViewport === 'desktop' && <Monitor size={14} className="text-blue-400"/>}
+        {currentViewport === 'tablet' && <Tablet size={14} className="text-emerald-400"/>}
+        {currentViewport === 'mobile' && <Smartphone size={14} className="text-orange-400"/>}
+        <span className="text-[10px] font-bold uppercase tracking-widest text-purple-200">
+          Target: {currentViewport.toUpperCase()} Branch
         </span>
       </div>
 
-      {/* SECTION SETTINGS */}
+      {/* 2. SECTION SETTINGS */}
       {selectedSection && (
         <div className="space-y-4">
-          {/* Height Control */}
           <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-2">
             <h3 className="text-[10px] font-bold text-purple-400 uppercase tracking-widest flex items-center gap-2">
-              <Maximize size={12}/> Height (px)
+              <Maximize size={12}/> Section Height (px)
             </h3>
             <input 
               type="number" 
@@ -312,152 +336,138 @@ export default function PropertyPanel() {
             />
           </div>
 
-          {/* Display Engine & Breathing Logic */}
           <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
             <h3 className="text-[10px] font-bold text-blue-400 uppercase tracking-widest flex items-center gap-2">
               <GridIcon size={12}/> Display Engine
             </h3>
-            {selectedSection.displayMode[currentViewport] === "free" ? (
-              <div className="text-[9px] text-gray-500 p-2 bg-black rounded border border-gray-800 uppercase text-center">Locked: Free Layout</div>
-            ) : (
-              <div className="flex gap-2 bg-[#111] p-1 rounded border border-[#333]">
-                <button 
-                  onClick={() => updateSectionDisplay(selectedSection.id, "flex")}
-                  className={`flex-1 py-1 rounded text-[9px] font-bold transition-colors ${selectedSection.displayMode[currentViewport] === 'flex' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
-                >FLEX</button>
-                <button 
-                  onClick={() => updateSectionDisplay(selectedSection.id, "grid")}
-                  className={`flex-1 py-1 rounded text-[9px] font-bold transition-colors ${selectedSection.displayMode[currentViewport] === 'grid' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
-                >GRID</button>
-              </div>
-            )}
+            <div className="flex gap-2 bg-[#111] p-1 rounded border border-[#333]">
+              <button 
+                onClick={() => updateSectionDisplay(selectedSection.id, "flex")}
+                className={`flex-1 py-1 rounded text-[9px] font-bold transition-colors ${selectedSection.displayMode[currentViewport] === 'flex' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
+              >FLEX</button>
+              <button 
+                onClick={() => updateSectionDisplay(selectedSection.id, "grid")}
+                className={`flex-1 py-1 rounded text-[9px] font-bold transition-colors ${selectedSection.displayMode[currentViewport] === 'grid' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
+              >GRID</button>
+            </div>
 
-            {/* ✅ NEW: Smart Overflow / 90% Ceiling Control */}
-            {selectedSection.displayMode[currentViewport] !== "free" && (
-              <div className="space-y-2 mt-4">
-                <label className="text-[9px] text-gray-500 uppercase font-bold flex items-center gap-1">
-                  <MousePointer2 size={10}/> Flow Ceiling (90%)
-                </label>
-                <div className="flex gap-2 bg-[#111] p-1 rounded border border-[#333]">
-                  <button 
-                    onClick={() => updateStyles(selectedSection.id, { flowOverflowBehavior: "scroll" })}
-                    className={`flex-1 py-1.5 rounded text-[8px] font-bold transition-colors ${currentStyles.flowOverflowBehavior === 'scroll' || !currentStyles.flowOverflowBehavior ? 'bg-purple-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}
-                  >LIMIT 90%</button>
-                  <button 
-                    onClick={() => updateStyles(selectedSection.id, { flowOverflowBehavior: "visible" })}
-                    className={`flex-1 py-1.5 rounded text-[8px] font-bold transition-colors ${currentStyles.flowOverflowBehavior === 'visible' ? 'bg-purple-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}
-                  >INFINITE</button>
+            {/* RESTORED FLEX PROPERTIES */}
+            {selectedSection.displayMode[currentViewport] === "flex" && (
+              <div className="grid grid-cols-2 gap-3 p-3 bg-[#111] rounded border border-[#222] animate-in fade-in duration-200">
+                <div className="space-y-1">
+                  <label className="text-[8px] text-gray-500 uppercase">Direction</label>
+                  <select value={currentStyles.flexDirection || "row"} onChange={(e) => handleStyleChange("flexDirection", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
+                    <option value="row">Row</option>
+                    <option value="column">Column</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[8px] text-gray-500 uppercase">Justify</label>
+                  <select value={currentStyles.justifyContent || "flex-start"} onChange={(e) => handleStyleChange("justifyContent", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
+                    <option value="flex-start">Start</option>
+                    <option value="center">Center</option>
+                    <option value="space-between">Between</option>
+                    <option value="flex-end">End</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[8px] text-gray-500 uppercase">Align</label>
+                  <select value={currentStyles.alignItems || "stretch"} onChange={(e) => handleStyleChange("alignItems", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
+                    <option value="stretch">Stretch</option>
+                    <option value="center">Center</option>
+                    <option value="flex-start">Top</option>
+                    <option value="flex-end">Bottom</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[8px] text-gray-500 uppercase">Gap (%)</label>
+                  <input type="text" value={currentStyles.gap || ""} placeholder="5%" onChange={(e) => handleStyleChange("gap", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none" />
                 </div>
               </div>
             )}
-          </div>
-          
-          {/* Restored Flex Properties */}
-          {selectedSection.displayMode[currentViewport] === "flex" && (
-            <div className="grid grid-cols-2 gap-3 p-3 bg-[#111] rounded border border-[#222]">
-              <div className="space-y-1">
-                <label className="text-[8px] text-gray-500 uppercase">Direction</label>
-                <select value={currentStyles.flexDirection || "row"} onChange={(e) => handleStyleChange("flexDirection", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
-                  <option value="row">Row</option>
-                  <option value="column">Column</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[8px] text-gray-500 uppercase">Justify</label>
-                <select value={currentStyles.justifyContent || "flex-start"} onChange={(e) => handleStyleChange("justifyContent", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
-                  <option value="flex-start">Start</option>
-                  <option value="center">Center</option>
-                  <option value="space-between">Between</option>
-                  <option value="flex-end">End</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[8px] text-gray-500 uppercase">Align</label>
-                <select value={currentStyles.alignItems || "stretch"} onChange={(e) => handleStyleChange("alignItems", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
-                  <option value="stretch">Stretch</option>
-                  <option value="center">Center</option>
-                  <option value="flex-start">Top</option>
-                  <option value="flex-end">Bottom</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[8px] text-gray-500 uppercase">Gap (%)</label>
-                <input type="text" value={currentStyles.gap || ""} placeholder="5%" onChange={(e) => handleStyleChange("gap", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none" />
-              </div>
-            </div>
-          )}
 
-          {/* Restored Grid Properties */}
-          {selectedSection.displayMode[currentViewport] === "grid" && (
-            <div className="space-y-2 p-3 bg-[#111] rounded border border-[#222]">
-              <label className="text-[8px] text-gray-500 uppercase font-bold">Column Config (fr)</label>
-              <input 
-                type="text" 
-                value={currentStyles.gridTemplateColumns || ""} 
-                onChange={(e) => handleStyleChange("gridTemplateColumns", e.target.value)} 
-                placeholder="e.g. 1fr 1fr" 
-                className="w-full bg-[#111] border border-[#333] p-1.5 text-[11px] rounded outline-none" 
-              />
-            </div>
-          )}
-
-          {/* Background Styling */}
-          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-2">
-            <h3 className="text-[10px] font-bold text-orange-400 uppercase tracking-widest flex items-center gap-2">
-              <Palette size={12}/> Background
-            </h3>
-            <input 
-              type="color" 
-              value={currentStyles.backgroundColor || "#ffffff"} 
-              onChange={(e) => handleStyleChange("backgroundColor", e.target.value)} 
-              className="w-full h-8 cursor-pointer bg-transparent" 
-            />
+            {/* RESTORED GRID PROPERTIES */}
+            {selectedSection.displayMode[currentViewport] === "grid" && (
+              <div className="space-y-2 p-3 bg-[#111] rounded border border-[#222]">
+                <label className="text-[8px] text-gray-500 uppercase font-bold">Columns (fr)</label>
+                <input 
+                  type="text" 
+                  value={currentStyles.gridTemplateColumns || ""} 
+                  onChange={(e) => handleStyleChange("gridTemplateColumns", e.target.value)} 
+                  placeholder="e.g. 1fr 1fr" 
+                  className="w-full bg-[#111] border border-[#333] p-1.5 text-[11px] rounded outline-none" 
+                />
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* ELEMENT SETTINGS */}
-      {selectedElement && (
-        <div className="space-y-4">
-          {/* Element Percentage Feedback */}
-          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
-            <h3 className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest flex items-center gap-2">
-              <Maximize size={12}/> Liquid Sizes (%)
-            </h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-[#111] p-2 rounded text-xs text-blue-400 font-mono">
-                W: {selectedElement.responsive[currentViewport].width_pct}%
-              </div>
-              <div className="bg-[#111] p-2 rounded text-xs text-blue-400 font-mono">
-                H: {selectedElement.responsive[currentViewport].height_pct}%
-              </div>
+      {/* 3. UNIVERSAL BACKGROUND SYSTEM */}
+      <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
+        <h3 className="text-[10px] font-bold text-orange-400 uppercase tracking-widest flex items-center gap-2">
+          <Palette size={12}/> Appearance
+        </h3>
+        <div className="flex bg-[#111] p-1 rounded border border-[#333]">
+          <button onClick={() => handleStyleChange("backgroundType", "color")} className={`flex-1 py-1 text-[8px] font-bold rounded ${currentStyles.backgroundType !== 'image' ? 'bg-[#333] text-white' : 'text-gray-500'}`}>COLOR</button>
+          <button onClick={() => handleStyleChange("backgroundType", "image")} className={`flex-1 py-1 text-[8px] font-bold rounded ${currentStyles.backgroundType === 'image' ? 'bg-[#333] text-white' : 'text-gray-500'}`}>IMAGE</button>
+        </div>
+        
+        {currentStyles.backgroundType === "image" ? (
+          <label className="flex flex-col items-center justify-center w-full h-16 border-2 border-dashed border-[#333] rounded cursor-pointer hover:bg-[#222]">
+             <Upload size={14} className="text-gray-500" />
+             <p className="text-[8px] uppercase font-bold text-gray-500 mt-1">Upload BG</p>
+             <input type="file" className="hidden" accept="image/*" onChange={handleMediaUpload} />
+          </label>
+        ) : (
+          <input 
+            type="color" 
+            value={currentStyles.backgroundColor || "#ffffff"} 
+            onChange={(e) => handleStyleChange("backgroundColor", e.target.value)} 
+            className="w-full h-8 cursor-pointer bg-transparent border-none" 
+          />
+        )}
+      </div>
+
+      {/* 4. ELEMENT CONTENT & TYPOGRAPHY */}
+      {isText && (
+        <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
+          <h3 className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest flex items-center gap-2">
+            <AlignLeft size={12}/> Typography
+          </h3>
+          <textarea 
+            value={selectedElement.content || ""} 
+            onChange={(e) => updateContent(selectedElement.id, e.target.value)} 
+            className="w-full bg-[#111] border border-[#333] p-2 text-xs rounded min-h-[60px] outline-none" 
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[8px] text-gray-500 uppercase">Font Size</label>
+              <input type="text" value={currentStyles.fontSize || ""} onChange={(e) => handleStyleChange("fontSize", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1.5 text-xs rounded" placeholder="16px" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[8px] text-gray-500 uppercase">Text Color</label>
+              <input type="color" value={currentStyles.color || "#000000"} onChange={(e) => handleStyleChange("color", e.target.value)} className="w-full h-8 rounded bg-[#111] border border-[#333]" />
             </div>
           </div>
+        </div>
+      )}
 
-          {/* ✅ NEW: Manual Layering / Z-Index Override */}
-          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-2">
-            <h3 className="text-[10px] font-bold text-yellow-400 uppercase tracking-widest flex items-center gap-2">
-              <Layers size={12}/> Layering (Z-Index)
-            </h3>
-            <input 
-              type="number" 
-              value={currentStyles.zIndex || ""} 
-              placeholder="Auto"
-              onChange={(e) => handleStyleChange("zIndex", e.target.value)}
-              className="w-full bg-[#111] border border-[#333] p-2 rounded text-xs text-yellow-400 font-mono outline-none"
-            />
-            <p className="text-[8px] text-gray-500 italic mt-1">Overrides semantic layering (Heading &gt; Text &gt; Image)</p>
-          </div>
-
-          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
-            <h3 className="text-[10px] font-bold text-orange-400 uppercase tracking-widest flex items-center gap-2">
-              <AlignLeft size={12}/> Content
-            </h3>
-            <textarea 
-              value={selectedElement.content || ""} 
-              onChange={(e) => updateContent(selectedElement.id, e.target.value)} 
-              className="w-full bg-[#111] border border-[#333] p-2 text-xs rounded min-h-[60px] outline-none custom-scrollbar" 
-            />
+      {/* 5. LAYERING & RADIUS */}
+      {(selectedElement || selectedSection) && (
+        <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
+          <h3 className="text-[10px] font-bold text-yellow-400 uppercase tracking-widest flex items-center gap-2">
+            <Layers size={12}/> Layering & Spacing
+          </h3>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[8px] text-gray-500 uppercase">Z-Index</label>
+              <input type="number" value={currentStyles.zIndex || ""} onChange={(e) => handleStyleChange("zIndex", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1.5 text-xs rounded" placeholder="Auto" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[8px] text-gray-500 uppercase">Corner Radius</label>
+              <input type="text" value={currentStyles.borderRadius || ""} onChange={(e) => handleStyleChange("borderRadius", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1.5 text-xs rounded" placeholder="0px" />
+            </div>
           </div>
         </div>
       )}
