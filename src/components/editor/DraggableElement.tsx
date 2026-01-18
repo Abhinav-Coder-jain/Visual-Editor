@@ -1,95 +1,92 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
 import { useEditorStore } from "../../app/store/useEditorStore";
-// ✅ Cleaned up unused icons for the PoC
-import { Trash2, Move, Unlock, Image as ImageIcon } from "lucide-react";
+import { Trash2, Unlock, Lock, ChevronLeft, ChevronRight } from "lucide-react";
 import { calculatePercentage } from "../../app/utils/coords";
+import ResizeHandle from "./ResizeHandle"; 
 
 export default function DraggableElement({ elementId }: { elementId: string }) {
   const { 
-    elements, selectElement, selectedElementId, 
-    currentViewport, removeElement, isPreviewMode, 
-    updateSectionHeight, sections // Needed for percentage math
+    elements, sections, selectElement, selectedElementId, currentViewport, 
+    removeElement, isPreviewMode, toggleLayoutMode, reorderElement,
+    updateElementPosition
   } = useEditorStore();
 
-  // ✅ Get fresh data for this specific element
   const element = elements[elementId];
+  const section = sections.find(s => s.id === element?.parentId);
+  
   const containerRef = useRef<HTMLDivElement>(null);
-
   const [isDragging, setIsDragging] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
 
-  if (!element) return null;
+  if (!element || !section) return null;
 
   const isSelected = selectedElementId === element.id;
-  const vpData = element.responsive[currentViewport];
-  const elementStyles = element.styles[currentViewport] || {};
+  const vpData = element.responsive?.[currentViewport];
+  if (!vpData) return null;
 
-  // ✅ Logic for Phase 1: Everything is relative to Section
+  // ✅ Section height is the primary anchor for liquid scaling
+  const sectionHeight = section.height_px[currentViewport];
+  const elementStyles = element.styles?.[currentViewport] || {};
+
+  const getSemanticZIndex = (type: string, selected: boolean) => {
+    if (selected) return 999;
+    switch (type) {
+      case 'button':
+      case 'heading': return 30;
+      case 'paragraph': return 20;
+      case 'image': return 10;
+      default: return 10;
+    }
+  };
+
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      const sectionElement = document.getElementById(element.parentId!);
-      if (!sectionElement) return;
+      if (!isDragging || vpData.mode !== "free") return;
+      
+      const zoneElement = containerRef.current?.parentElement;
+      if (!zoneElement) return;
 
-      const rect = sectionElement.getBoundingClientRect();
-
-      if (isDragging && vpData.mode === "free") {
-        const newX = e.clientX - startPos.x;
-        const newY = e.clientY - startPos.y;
-        
-        // Convert to percentage and update store
-        const x_pct = calculatePercentage(newX, rect.width);
-        const y_pct = calculatePercentage(newY, rect.height);
-        
-        // Update store logic would go here in useEditorStore
-        // (For the PoC, we update the local store via a new action)
-      }
-
-      if (isResizing) {
-        const newW = e.clientX - rect.left - (vpData.x_pct * rect.width / 100);
-        const newH = e.clientY - rect.top - (vpData.y_pct * rect.height / 100);
-        
-        // Convert to percentage
-        const w_pct = calculatePercentage(newW, rect.width);
-        const h_pct = calculatePercentage(newH, rect.height);
-        // Update store...
-      }
+      const rect = zoneElement.getBoundingClientRect();
+      let x_pct = calculatePercentage(e.clientX - startPos.x - rect.left, rect.width);
+      let y_pct = calculatePercentage(e.clientY - startPos.y - rect.top, rect.height);
+      
+      updateElementPosition(element.id, x_pct, y_pct);
     };
 
-    const handleMouseUp = () => { 
-      setIsDragging(false); 
-      setIsResizing(false); 
-    };
+    const handleMouseUp = () => setIsDragging(false);
 
-    if (isDragging || isResizing) {
+    if (isDragging) {
       window.addEventListener("mousemove", handleMouseMove);
       window.addEventListener("mouseup", handleMouseUp);
     }
-    return () => { 
-      window.removeEventListener("mousemove", handleMouseMove); 
-      window.removeEventListener("mouseup", handleMouseUp); 
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [isDragging, isResizing, startPos, element, currentViewport]);
+  }, [isDragging, startPos, element.id, vpData.mode, updateElementPosition]);
+
+  // ✅ HYBRID HEIGHT CALCULATION
+  // Ordered: Fixed pixels relative to Section to force container expansion.
+  // Free: Percentage relative to the Flex-1 zone so elements scale with the zone.
+  const calculatedHeight = vpData.mode === "ordered" 
+    ? `${(vpData.height_pct * sectionHeight) / 100}px`
+    : `${vpData.height_pct}%`;
 
   return (
     <div
-     ref={containerRef}
-      // ✅ onClick handles persistent selection for PropertyPanel
-      onClick={(e) => {
-        e.stopPropagation();
-        selectElement(element.id);
-      }}
-      // ✅ onMouseDown handles interaction ONLY
+      ref={containerRef}
+      id={elementId} 
+      onClick={(e) => { e.stopPropagation(); selectElement(element.id); }}
       onMouseDown={(e) => {
-        if (isPreviewMode || (e.target as HTMLElement).closest('.action-button')) return;
+        // Prevent drag initiation if clicking UI buttons or resize handles
+        if (isPreviewMode || (e.target as HTMLElement).closest('.action-button') || (e.target as HTMLElement).closest('.resize-handle')) return;
         if (vpData.mode === "free") {
           setIsDragging(true);
           const rect = containerRef.current!.getBoundingClientRect();
-          const parentRect = document.getElementById(element.parentId!)!.getBoundingClientRect();
           setStartPos({ 
-            x: e.clientX - (rect.left - parentRect.left), 
-            y: e.clientY - (rect.top - parentRect.top) 
+            x: e.clientX - rect.left, 
+            y: e.clientY - rect.top 
           });
         }
       }}
@@ -97,32 +94,62 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
         position: vpData.mode === "ordered" ? "relative" : "absolute",
         left: vpData.mode === "ordered" ? "auto" : `${vpData.x_pct}%`,
         top: vpData.mode === "ordered" ? "auto" : `${vpData.y_pct}%`,
-        width: `${vpData.width_pct}%`,
-        height: `${vpData.height_pct}%`,
-        zIndex: isSelected ? 100 : (element.zIndex || 10),
-        cursor: isPreviewMode ? "default" : isDragging ? "grabbing" : "grab",
+        width: `${vpData.width_pct}%`, 
+        height: calculatedHeight,
+        zIndex: getSemanticZIndex(element.type, isSelected), 
+        cursor: isPreviewMode ? "default" : vpData.mode === "free" ? "grab" : "pointer",
+        ...elementStyles
       }}
-      className={`group transition-shadow ${!isPreviewMode && isSelected ? "ring-2 ring-blue-500 shadow-xl" : ""}`}  >
-      {/* Action Toolbar */}
+      className={`group transition-all ${isSelected ? "ring-2 ring-blue-500 shadow-xl" : ""}`}
+    >
+      {/* ELEMENT TOOLBAR: Floating UI */}
       {!isPreviewMode && isSelected && (
-        <div className="absolute -top-10 left-0 flex items-center bg-[#1a1a1a] rounded shadow-xl action-button">
-          <div className="bg-blue-600 p-2 text-white"><Move size={12} /></div>
-          <button onClick={() => removeElement(element.id)} className="p-2 text-red-500"><Trash2 size={14} /></button>
+        <div className="absolute -top-10 left-0 flex items-center bg-[#1a1a1a] rounded border border-[#333] shadow-xl action-button z-[1001]">
+          {vpData.mode === "ordered" && (
+            <div className="flex border-r border-[#333]">
+              <button 
+                onClick={(e) => { e.stopPropagation(); reorderElement(element.id, 'up'); }} 
+                className="p-2 text-blue-400 hover:bg-white/5 transition-colors"
+                title="Move Left/Up in Flow"
+              >
+                <ChevronLeft size={14}/>
+              </button>
+              <button 
+                onClick={(e) => { e.stopPropagation(); reorderElement(element.id, 'down'); }} 
+                className="p-2 text-blue-400 hover:bg-white/5 transition-colors"
+                title="Move Right/Down in Flow"
+              >
+                <ChevronRight size={14}/>
+              </button>
+            </div>
+          )}
+          <button 
+            onClick={(e) => { e.stopPropagation(); toggleLayoutMode(element.id); }} 
+            className="p-2 border-r border-[#333] hover:bg-white/5 transition-colors"
+            title={vpData.mode === "free" ? "Lock to Flow" : "Unlock to Free Move"}
+          >
+            {vpData.mode === "free" ? <Unlock size={14} className="text-orange-400"/> : <Lock size={14} className="text-gray-400"/>}
+          </button>
+          <button 
+            onClick={(e) => { e.stopPropagation(); removeElement(element.id); }} 
+            className="p-2 text-red-500 hover:bg-red-500/10 transition-colors"
+            title="Delete Element"
+          >
+            <Trash2 size={14} />
+          </button>
         </div>
       )}
 
-      {/* Content Area */}
-      <div className="w-full h-full flex items-center justify-center bg-gray-50 border border-gray-200">
-         <span className="text-[10px] text-gray-400 capitalize">{element.type}</span>
-      </div>
-
-      {/* Resize Handle (Restricted to Right/Down in Phase 3) */}
+      {/* RESIZE HANDLE: Active on selection */}
       {!isPreviewMode && isSelected && (
-        <div 
-          onMouseDown={(e) => { e.stopPropagation(); setIsResizing(true); }} 
-          className="absolute bottom-0 right-0 w-3 h-3 cursor-nwse-resize bg-blue-600 z-[9999]" 
-        />
+        <ResizeHandle elementId={elementId} mode={vpData.mode} />
       )}
+      
+      {/* PLACEHOLDER CONTENT */}
+      <div className="w-full h-full p-4 flex flex-col items-center justify-center min-w-[80px] min-h-[40px] pointer-events-none bg-gray-100/50">
+         <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{element.type}</span>
+         <span className="text-[8px] text-gray-400 italic mt-1">{vpData.mode}</span>
+      </div>
     </div>
   );
 }

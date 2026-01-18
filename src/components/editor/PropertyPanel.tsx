@@ -261,34 +261,34 @@
 // //     </div>
 // //   );
 // // }
-
-
 "use client";
 import { useEditorStore } from "../../app/store/useEditorStore";
-import { Monitor, Tablet, Smartphone, Maximize, Palette, Layout, AlignLeft } from "lucide-react";
+import { 
+  Maximize, Palette, Layout, Grid as GridIcon, 
+  AlignLeft, MousePointer2, Layers 
+} from "lucide-react";
 
 export default function PropertyPanel() {
   const { 
     elements, sections, selectedElementId, currentViewport, 
-    updateStyles, updateContent 
+    updateStyles, updateContent, updateSectionHeight, updateSectionDisplay 
   } = useEditorStore();
 
-  // ✅ Contextual detection: Find if the ID is an Element or a Section
   const selectedElement = selectedElementId ? elements[selectedElementId] : null;
   const selectedSection = !selectedElement ? sections.find(s => s.id === selectedElementId) : null;
 
-  if (!selectedElement && !selectedSection) return (
-    <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed border-[#333] rounded-xl p-4 text-center">
-      <p className="text-gray-500 text-xs italic">Select an element or section to edit properties</p>
-    </div>
-  );
+  if (!selectedElement && !selectedSection) return null;
 
-  const handleStyleChange = (id: string, prop: string, value: string) => updateStyles(id, { [prop]: value });
+  const currentStyles = selectedSection 
+    ? (selectedSection.styles?.[currentViewport] || {}) 
+    : (selectedElement?.styles?.[currentViewport] || {});
+
+  const handleStyleChange = (prop: string, value: string) => {
+    updateStyles(selectedElementId!, { [prop]: value });
+  };
 
   return (
     <div className="space-y-6 p-4 text-gray-300 overflow-y-auto h-full pb-20 custom-scrollbar">
-      
-      {/* Dynamic Viewport Label */}
       <div className="flex items-center gap-2 bg-[#1a1a1a] p-3 rounded border border-[#333]">
         <Layout size={14} className="text-purple-400"/>
         <span className="text-[10px] font-bold uppercase tracking-wider">
@@ -296,27 +296,157 @@ export default function PropertyPanel() {
         </span>
       </div>
 
-      {/* --- Element Specific Logic (Liquid %) --- */}
-      {selectedElement && (
-        <>
-          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
-            <h3 className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest flex items-center gap-2">
-              <Maximize size={12}/> Liquid Logic (%)
+      {/* SECTION SETTINGS */}
+      {selectedSection && (
+        <div className="space-y-4">
+          {/* Height Control */}
+          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-2">
+            <h3 className="text-[10px] font-bold text-purple-400 uppercase tracking-widest flex items-center gap-2">
+              <Maximize size={12}/> Height (px)
             </h3>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-[8px] text-gray-500 uppercase">Width (%)</label>
-                <div className="bg-[#111] p-2 rounded text-xs text-blue-400 font-mono">
-                  {selectedElement.responsive[currentViewport].width_pct}%
+            <input 
+              type="number" 
+              value={selectedSection.height_px[currentViewport]} 
+              onChange={(e) => updateSectionHeight(selectedSection.id, parseInt(e.target.value))}
+              className="w-full bg-[#111] border border-[#333] p-2 rounded text-xs text-purple-400 font-mono outline-none"
+            />
+          </div>
+
+          {/* Display Engine & Breathing Logic */}
+          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
+            <h3 className="text-[10px] font-bold text-blue-400 uppercase tracking-widest flex items-center gap-2">
+              <GridIcon size={12}/> Display Engine
+            </h3>
+            {selectedSection.displayMode[currentViewport] === "free" ? (
+              <div className="text-[9px] text-gray-500 p-2 bg-black rounded border border-gray-800 uppercase text-center">Locked: Free Layout</div>
+            ) : (
+              <div className="flex gap-2 bg-[#111] p-1 rounded border border-[#333]">
+                <button 
+                  onClick={() => updateSectionDisplay(selectedSection.id, "flex")}
+                  className={`flex-1 py-1 rounded text-[9px] font-bold transition-colors ${selectedSection.displayMode[currentViewport] === 'flex' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
+                >FLEX</button>
+                <button 
+                  onClick={() => updateSectionDisplay(selectedSection.id, "grid")}
+                  className={`flex-1 py-1 rounded text-[9px] font-bold transition-colors ${selectedSection.displayMode[currentViewport] === 'grid' ? 'bg-blue-600 text-white' : 'text-gray-500'}`}
+                >GRID</button>
+              </div>
+            )}
+
+            {/* ✅ NEW: Smart Overflow / 90% Ceiling Control */}
+            {selectedSection.displayMode[currentViewport] !== "free" && (
+              <div className="space-y-2 mt-4">
+                <label className="text-[9px] text-gray-500 uppercase font-bold flex items-center gap-1">
+                  <MousePointer2 size={10}/> Flow Ceiling (90%)
+                </label>
+                <div className="flex gap-2 bg-[#111] p-1 rounded border border-[#333]">
+                  <button 
+                    onClick={() => updateStyles(selectedSection.id, { flowOverflowBehavior: "scroll" })}
+                    className={`flex-1 py-1.5 rounded text-[8px] font-bold transition-colors ${currentStyles.flowOverflowBehavior === 'scroll' || !currentStyles.flowOverflowBehavior ? 'bg-purple-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}
+                  >LIMIT 90%</button>
+                  <button 
+                    onClick={() => updateStyles(selectedSection.id, { flowOverflowBehavior: "visible" })}
+                    className={`flex-1 py-1.5 rounded text-[8px] font-bold transition-colors ${currentStyles.flowOverflowBehavior === 'visible' ? 'bg-purple-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}
+                  >INFINITE</button>
                 </div>
               </div>
+            )}
+          </div>
+          
+          {/* Restored Flex Properties */}
+          {selectedSection.displayMode[currentViewport] === "flex" && (
+            <div className="grid grid-cols-2 gap-3 p-3 bg-[#111] rounded border border-[#222]">
               <div className="space-y-1">
-                <label className="text-[8px] text-gray-500 uppercase">Height (%)</label>
-                <div className="bg-[#111] p-2 rounded text-xs text-blue-400 font-mono">
-                  {selectedElement.responsive[currentViewport].height_pct}%
-                </div>
+                <label className="text-[8px] text-gray-500 uppercase">Direction</label>
+                <select value={currentStyles.flexDirection || "row"} onChange={(e) => handleStyleChange("flexDirection", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
+                  <option value="row">Row</option>
+                  <option value="column">Column</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[8px] text-gray-500 uppercase">Justify</label>
+                <select value={currentStyles.justifyContent || "flex-start"} onChange={(e) => handleStyleChange("justifyContent", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
+                  <option value="flex-start">Start</option>
+                  <option value="center">Center</option>
+                  <option value="space-between">Between</option>
+                  <option value="flex-end">End</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[8px] text-gray-500 uppercase">Align</label>
+                <select value={currentStyles.alignItems || "stretch"} onChange={(e) => handleStyleChange("alignItems", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none">
+                  <option value="stretch">Stretch</option>
+                  <option value="center">Center</option>
+                  <option value="flex-start">Top</option>
+                  <option value="flex-end">Bottom</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[8px] text-gray-500 uppercase">Gap (%)</label>
+                <input type="text" value={currentStyles.gap || ""} placeholder="5%" onChange={(e) => handleStyleChange("gap", e.target.value)} className="w-full bg-[#111] border border-[#333] p-1 text-[11px] rounded outline-none" />
               </div>
             </div>
+          )}
+
+          {/* Restored Grid Properties */}
+          {selectedSection.displayMode[currentViewport] === "grid" && (
+            <div className="space-y-2 p-3 bg-[#111] rounded border border-[#222]">
+              <label className="text-[8px] text-gray-500 uppercase font-bold">Column Config (fr)</label>
+              <input 
+                type="text" 
+                value={currentStyles.gridTemplateColumns || ""} 
+                onChange={(e) => handleStyleChange("gridTemplateColumns", e.target.value)} 
+                placeholder="e.g. 1fr 1fr" 
+                className="w-full bg-[#111] border border-[#333] p-1.5 text-[11px] rounded outline-none" 
+              />
+            </div>
+          )}
+
+          {/* Background Styling */}
+          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-2">
+            <h3 className="text-[10px] font-bold text-orange-400 uppercase tracking-widest flex items-center gap-2">
+              <Palette size={12}/> Background
+            </h3>
+            <input 
+              type="color" 
+              value={currentStyles.backgroundColor || "#ffffff"} 
+              onChange={(e) => handleStyleChange("backgroundColor", e.target.value)} 
+              className="w-full h-8 cursor-pointer bg-transparent" 
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ELEMENT SETTINGS */}
+      {selectedElement && (
+        <div className="space-y-4">
+          {/* Element Percentage Feedback */}
+          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
+            <h3 className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest flex items-center gap-2">
+              <Maximize size={12}/> Liquid Sizes (%)
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-[#111] p-2 rounded text-xs text-blue-400 font-mono">
+                W: {selectedElement.responsive[currentViewport].width_pct}%
+              </div>
+              <div className="bg-[#111] p-2 rounded text-xs text-blue-400 font-mono">
+                H: {selectedElement.responsive[currentViewport].height_pct}%
+              </div>
+            </div>
+          </div>
+
+          {/* ✅ NEW: Manual Layering / Z-Index Override */}
+          <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-2">
+            <h3 className="text-[10px] font-bold text-yellow-400 uppercase tracking-widest flex items-center gap-2">
+              <Layers size={12}/> Layering (Z-Index)
+            </h3>
+            <input 
+              type="number" 
+              value={currentStyles.zIndex || ""} 
+              placeholder="Auto"
+              onChange={(e) => handleStyleChange("zIndex", e.target.value)}
+              className="w-full bg-[#111] border border-[#333] p-2 rounded text-xs text-yellow-400 font-mono outline-none"
+            />
+            <p className="text-[8px] text-gray-500 italic mt-1">Overrides semantic layering (Heading &gt; Text &gt; Image)</p>
           </div>
 
           <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
@@ -326,24 +456,9 @@ export default function PropertyPanel() {
             <textarea 
               value={selectedElement.content || ""} 
               onChange={(e) => updateContent(selectedElement.id, e.target.value)} 
-              className="w-full bg-[#111] border border-[#333] p-2 text-xs rounded min-h-[60px] outline-none" 
+              className="w-full bg-[#111] border border-[#333] p-2 text-xs rounded min-h-[60px] outline-none custom-scrollbar" 
             />
           </div>
-        </>
-      )}
-
-      {/* --- Section Specific Logic (Absolute Height) --- */}
-      {selectedSection && (
-        <div className="p-4 bg-[#1a1a1a] rounded border border-[#222] space-y-4">
-          <h3 className="text-[10px] font-bold text-purple-400 uppercase tracking-widest flex items-center gap-2">
-            <Maximize size={12}/> Section Height (px)
-          </h3>
-          <div className="bg-[#111] p-3 rounded border border-[#333] text-center text-purple-400 font-mono text-lg">
-            {selectedSection.height_px[currentViewport]}px
-          </div>
-          <p className="text-[8px] text-gray-600 italic leading-relaxed">
-            Note: Sections heights are fixed for the prototype to prevent percentage loops.
-          </p>
         </div>
       )}
     </div>

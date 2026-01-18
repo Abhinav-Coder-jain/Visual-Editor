@@ -7,9 +7,9 @@ export interface ResponsiveValues {
   x_pct: number;
   y_pct: number;
   
-  // Logic for Hybrid Engine (Phase 2)
-  mode: "ordered" | "free";
-  anchorRef: "section_origin" | "last_ordered_element";
+ // ✅ PHASE 2 CORE PROPERTIES
+  layoutMode: "ordered" | "free"; // Determines which "Zone" it belongs to
+  anchorRef: "section_top" | "flow_end"; // The reference point for Y calculation
 }
 
 export interface CanvasElement {
@@ -37,3 +37,5 @@ export interface EditorState {
   selectedElementId: string | null;
   currentViewport: ViewportType;
 }
+
+

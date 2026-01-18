@@ -68,16 +68,13 @@
 //       </Folder>
 //     </aside>
 //   );
-// }
-
-"use client";
+// }"use client";
 import React, { useState } from "react";
 import { useDrag } from "react-dnd";
-import { Type, Image as ImageIcon, MousePointer2, Box, ChevronDown, Compass, Grid, CreditCard } from "lucide-react";
+import { Type, Image as ImageIcon, MousePointer2, Box, ChevronDown, Grid } from "lucide-react";
 
 const DraggableItem = ({ type, label, isSection = false }: { type: string; label: string; isSection?: boolean }) => {
   const [{ isDragging }, drag] = useDrag(() => ({
-    // ✅ Phase 1: Use specific types for Sections vs Elements
     type: isSection ? "TOOLBAR_SECTION" : "CANVAS_ELEMENT",
     item: { type },
     collect: (monitor) => ({ isDragging: !!monitor.isDragging() }),
@@ -106,11 +103,12 @@ const Folder = ({ title, icon: Icon, children }: any) => {
 export default function Sidebar() {
   return (
     <aside className="w-64 border-r border-[#333] bg-[#1a1a1a] p-4 h-full overflow-y-auto custom-scrollbar">
-      <h2 className="text-[10px] font-bold text-gray-500 mb-6 tracking-widest uppercase">Builder Library</h2>
+      <h2 className="text-[10px] font-bold text-gray-500 mb-6 tracking-widest uppercase italic opacity-50">Builder Library</h2>
       
       <Folder title="Canvas Structure" icon={Grid}>
-        {/* ✅ Phase 1: Only Sections go on the root Canvas */}
-        <DraggableItem type="section" label="Blank Section" isSection />
+        {/* ✅ Separated Section Types */}
+        <DraggableItem type="flex" label="Flow Section (Flex/Grid)" isSection />
+        <DraggableItem type="free" label="Free Section (Layered)" isSection />
       </Folder>
 
       <Folder title="Typography" icon={Type}>
