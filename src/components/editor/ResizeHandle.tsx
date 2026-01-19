@@ -8,13 +8,14 @@ interface ResizeHandleProps {
 }
 
 export default function ResizeHandle({ elementId, mode }: ResizeHandleProps) {
-  const { updateElementDimensions } = useEditorStore();
+  const { updateElementDimensions, setInteracting } = useEditorStore();
   const [isResizing, setIsResizing] = useState(false);
 
   const onMouseDown = (e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
     setIsResizing(true);
+    setInteracting(true); // ✅ Activate Viewport Lock
   };
 
   useEffect(() => {
@@ -31,35 +32,34 @@ export default function ResizeHandle({ elementId, mode }: ResizeHandleProps) {
       const elRect = elDom.getBoundingClientRect();
       const sectionRect = sectionDom.getBoundingClientRect();
 
-      // 1. Calculate raw desired dimensions in pixels
       let newWidthPx = e.clientX - elRect.left;
       let newHeightPx = e.clientY - elRect.top;
 
-      // 2. APPLY HARD STOP CONSTRAINTS
+      // APPLY HARD STOP CONSTRAINTS
       if (mode === "free") {
         const maxWidth = zoneRect.width - (elRect.left - zoneRect.left);
         const maxHeight = zoneRect.height - (elRect.top - zoneRect.top);
         newWidthPx = Math.min(newWidthPx, maxWidth);
         newHeightPx = Math.min(newHeightPx, maxHeight);
       } else {
-        // Check if a max-height constraint is active on the container
         const style = window.getComputedStyle(zoneDom);
         if (style.maxHeight && style.maxHeight !== 'none') {
            const sectionBottomLimit = sectionRect.top + (sectionRect.height * 0.9);
            const maxAvailableHeight = sectionBottomLimit - elRect.top;
-           // Prevent resizing past the 90% limit
            newHeightPx = Math.min(newHeightPx, maxAvailableHeight);
         }
       }
 
-      // 3. Convert back to Section Percentages
       const widthPct = (newWidthPx / sectionRect.width) * 100;
       const heightPct = (newHeightPx / sectionRect.height) * 100;
 
       updateElementDimensions(elementId, widthPct, heightPct);
     };
 
-    const handleMouseUp = () => setIsResizing(false);
+    const handleMouseUp = () => {
+      setIsResizing(false);
+      setInteracting(false); // ✅ Release Viewport Lock
+    };
 
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
@@ -67,7 +67,7 @@ export default function ResizeHandle({ elementId, mode }: ResizeHandleProps) {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [isResizing, elementId, mode, updateElementDimensions]);
+  }, [isResizing, elementId, mode, updateElementDimensions, setInteracting]);
 
   return (
     <div 

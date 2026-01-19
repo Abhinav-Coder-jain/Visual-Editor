@@ -9,7 +9,7 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
   const { 
     elements, sections, selectElement, selectedElementId, currentViewport, 
     removeElement, isPreviewMode, toggleLayoutMode, reorderElement,
-    updateElementPosition
+    updateElementPosition, setInteracting // ✅ Transition Guard Trigger
   } = useEditorStore();
 
   const element = elements[elementId];
@@ -26,7 +26,6 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
   if (!vpData) return null;
 
   const sectionHeight = section.height_px[currentViewport];
-  // ✅ Retrieve styles for the current viewport branch
   const elementStyles = element.styles?.[currentViewport] || {};
 
   const getSemanticZIndex = (type: string, selected: boolean, manualZ?: number) => {
@@ -52,13 +51,18 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
       if (!zoneElement) return;
 
       const rect = zoneElement.getBoundingClientRect();
+      
+      // ✅ RELATIVE POSITIONING: Anchor logic enforcement
       let x_pct = calculatePercentage(e.clientX - startPos.x - rect.left, rect.width);
       let y_pct = calculatePercentage(e.clientY - startPos.y - rect.top, rect.height);
       
       updateElementPosition(element.id, x_pct, y_pct);
     };
 
-    const handleMouseUp = () => setIsDragging(false);
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      setInteracting(false); // ✅ Release Viewport Lock
+    };
 
     if (isDragging) {
       window.addEventListener("mousemove", handleMouseMove);
@@ -68,13 +72,15 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [isDragging, startPos, element.id, vpData.mode, updateElementPosition]);
+  }, [isDragging, startPos, element.id, vpData.mode, updateElementPosition, setInteracting]);
 
-  const calculatedHeight = vpData.mode === "ordered" 
-    ? `${(vpData.height_pct * sectionHeight) / 100}px`
-    : `${vpData.height_pct}%`;
+  const safeSectionHeight = sectionHeight || 600;
+const safeHeightPct = vpData.height_pct || 20;
 
-  // Helper to check if content is still default
+const calculatedHeight = vpData.mode === "ordered" 
+  ? `${(safeHeightPct * safeSectionHeight) / 100}px`
+  : `${safeHeightPct}%`;
+
   const isDefaultContent = element.content === `New ${element.type}` || element.content === "Click Here";
   const hasBgImage = elementStyles.backgroundType === 'image' && elementStyles.backgroundImage && elementStyles.backgroundImage !== 'none';
 
@@ -82,11 +88,13 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
     <div
       ref={containerRef}
       id={elementId} 
+      key={`${elementId}-${currentViewport}`}
       onClick={(e) => { e.stopPropagation(); selectElement(element.id); }}
       onMouseDown={(e) => {
         if (isPreviewMode || (e.target as HTMLElement).closest('.action-button') || (e.target as HTMLElement).closest('.resize-handle')) return;
         if (vpData.mode === "free") {
           setIsDragging(true);
+          setInteracting(true); // ✅ Activate Viewport Lock
           const rect = containerRef.current!.getBoundingClientRect();
           setStartPos({ 
             x: e.clientX - rect.left, 
@@ -103,13 +111,11 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
         zIndex: getSemanticZIndex(element.type, isSelected, elementStyles.zIndex), 
         cursor: isPreviewMode ? "default" : vpData.mode === "free" ? "grab" : "pointer",
         
-        // ✅ Apply Background System
         backgroundColor: elementStyles.backgroundType === 'image' ? 'transparent' : (elementStyles.backgroundColor || 'transparent'),
         backgroundImage: hasBgImage ? elementStyles.backgroundImage : 'none',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
 
-        // ✅ Apply Typography & Layout Styles
         color: elementStyles.color || 'inherit',
         fontSize: elementStyles.fontSize || 'inherit',
         textAlign: elementStyles.textAlign || 'left' as any,
@@ -118,7 +124,6 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
       }}
       className={`group transition-all ${isSelected ? "ring-2 ring-blue-500 shadow-xl" : ""}`}
     >
-      {/* ELEMENT TOOLBAR */}
       {!isPreviewMode && isSelected && (
         <div className="absolute -top-10 left-0 flex items-center bg-[#1a1a1a] rounded border border-[#333] shadow-xl action-button z-[1001]">
           {vpData.mode === "ordered" && (
@@ -138,7 +143,6 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
         <ResizeHandle elementId={elementId} mode={vpData.mode} />
       )}
       
-      {/* ✅ ELEMENT CONTENT: Scrollable and conditionally labeled */}
       <div 
         className="w-full h-full overflow-auto custom-scrollbar flex flex-col items-center justify-center min-w-[80px] min-h-[40px] pointer-events-none"
         style={{ padding: elementStyles.padding || (hasBgImage || element.type === 'video' ? '0px' : '16px') }}
@@ -146,11 +150,9 @@ export default function DraggableElement({ elementId }: { elementId: string }) {
          {element.type === 'video' && elementStyles.videoSrc ? (
            <video src={elementStyles.videoSrc} className="w-full h-full object-cover rounded-[inherit]" autoPlay muted loop />
          ) : hasBgImage ? (
-           // If background image exists, show nothing internal so label disappears
            null
          ) : (
            <>
-             {/* Only show label if content is default */}
              {isDefaultContent && (
                 <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest opacity-50 mb-1">
                   {element.type}
